@@ -1,396 +1,249 @@
-"""Generates the pixel-art SVG assets for the danielrdg profile README.
-
-Usage: python tools/generate_assets.py assets
-Needs fonttools and the OFL font files in tools/fonts (not committed):
-PixelifySans[wght].ttf and Silkscreen-Regular.ttf, from
-https://github.com/google/fonts (ofl/pixelifysans, ofl/silkscreen).
-Text is converted to paths (no font files ship with the SVGs).
-Fonts: Pixelify Sans and Silkscreen, both SIL OFL 1.1.
-"""
-import math
-import os
+import json
 import sys
-from xml.sax.saxutils import escape
-
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
-from fontTools.ttLib import TTFont
-from fontTools.varLib import instancer
-
-HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
-if len(sys.argv) != 2:
-    sys.exit("usage: python tools/generate_assets.py <output-dir>")
-OUT = sys.argv[1]
-
-OURO, LUZ, TINTA = "#d9a441", "#ffd45c", "#140b08"
-NEON_TXT = "#ffe0ef"
-
-pix = instancer.instantiateVariableFont(TTFont(os.path.join(HERE, "PixelifySans[wght].ttf")), {"wght": 700})
-silk = TTFont(os.path.join(HERE, "Silkscreen-Regular.ttf"))
-
-
-def text(font, s, size, x, y, anchor="start", ls=0.0):
-    """Returns (path_d, width) for string s with baseline at y."""
-    upm = font["head"].unitsPerEm
-    k = size / upm
-    cmap, gs, hmtx = font.getBestCmap(), font.getGlyphSet(), font["hmtx"]
-    names = [cmap[ord(c)] for c in s]
-    width = sum(hmtx[n][0] * k for n in names) + ls * (len(s) - 1)
-    cx = {"start": x, "middle": x - width / 2, "end": x - width}[anchor]
-    pen = SVGPathPen(gs)
-    for n in names:
-        gs[n].draw(TransformPen(pen, (k, 0, 0, -k, cx, y)))
-        cx += hmtx[n][0] * k + ls
-    return pen.getCommands(), width
-
-
-def tpath(font, s, size, x, y, fill, anchor="start", ls=0.0, extra=""):
-    d, _ = text(font, s, size, x, y, anchor, ls)
-    return f'<path d="{d}" fill="{fill}" {extra}/>'
-
-
-class Sprite:
-    def __init__(self, w=16, h=16):
-        self.w, self.h, self.c = w, h, {}
-
-    def R(self, x, y, w, h, col):
-        for j in range(y, y + h):
-            for i in range(x, x + w):
-                if 0 <= i < self.w and 0 <= j < self.h:
-                    self.c[(i, j)] = col
-
-    def clear(self, x, y):
-        self.c.pop((x, y), None)
-
-    def outline(self, col=TINTA):
-        filled = set(self.c)
-        for j in range(self.h):
-            for i in range(self.w):
-                if (i, j) in filled:
-                    continue
-                if any((i + dx, j + dy) in filled for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                    self.c[(i, j)] = col
-        return self
-
-    def svg(self, s, ox=0, oy=0):
-        out = []
-        for j in range(self.h):
-            i = 0
-            while i < self.w:
-                col = self.c.get((i, j))
-                if col is None:
-                    i += 1
-                    continue
-                run = i
-                while run + 1 < self.w and self.c.get((run + 1, j)) == col:
-                    run += 1
-                out.append(f'<rect x="{ox + i * s:g}" y="{oy + j * s:g}" width="{(run - i + 1) * s:g}" height="{s:g}" fill="{col}"/>')
-                i = run + 1
-        return "".join(out)
-
-
-def lantern():
-    sp = Sprite()
-    R = sp.R
-    R(7, 0, 2, 2, "#5a3320"); R(5, 2, 6, 1, "#e0a83a")
-    R(4, 3, 8, 1, "#c8281e")
-    for y in range(4, 11):
-        R(3, y, 10, 1, "#c8281e")
-    R(4, 11, 8, 1, "#c8281e")
-    for y in range(4, 11):
-        R(3, y, 1, 1, "#e8483a"); R(12, y, 1, 1, "#9a1c14")
-    R(3, 6, 10, 1, "#9a1c14"); R(3, 9, 10, 1, "#9a1c14")
-    R(7, 4, 2, 7, "#ffb060"); R(7, 5, 1, 5, "#ffe0a0")
-    R(5, 12, 6, 1, "#e0a83a"); R(7, 13, 2, 1, "#e0a83a"); R(7, 14, 2, 2, "#c8281e")
-    return sp.outline()
-
-
-def mascot():
-    sp = Sprite()
-    R = sp.R
-    R(2, 12, 12, 4, "#24242e"); R(6, 12, 4, 3, "#efeadf"); R(5, 12, 2, 2, "#c0262a"); R(9, 12, 2, 2, "#c0262a"); R(7, 12, 2, 1, "#8a1a1a")
-    R(7, 11, 2, 1, "#dca97a")
-    R(4, 4, 8, 7, "#f6cfa0"); R(11, 5, 1, 5, "#dca97a"); R(5, 10, 6, 1, "#dca97a"); R(3, 7, 1, 2, "#f6cfa0"); R(12, 7, 1, 2, "#dca97a")
-    R(4, 2, 8, 2, "#c8c8d0"); R(3, 3, 1, 3, "#c8c8d0"); R(12, 3, 1, 3, "#8a8a94"); R(5, 4, 6, 1, "#c8c8d0"); R(9, 2, 3, 2, "#8a8a94"); R(6, 2, 1, 1, "#ffffff")
-    R(5, 6, 2, 1, "#8a8a94"); R(9, 6, 2, 1, "#8a8a94"); R(5, 7, 1, 1, TINTA); R(10, 7, 1, 1, TINTA)
-    R(5, 9, 6, 1, "#5a5a64"); R(4, 10, 1, 1, "#5a5a64"); R(11, 10, 1, 1, "#5a5a64")
-    return sp.outline()
-
-
-def bell():
-    sp = Sprite()
-    R = sp.R
-    R(7, 3, 2, 1, "#e8b84a"); R(7, 4, 2, 1, "#a87a20")
-    for i, w in enumerate([2, 3, 4, 5, 5, 6]):
-        y = 5 + i
-        R(8 - w, y, 2 * w, 1, "#e8b84a"); R(8 + w - 1, y, 1, 1, "#a87a20")
-        if 0 < i < 4:
-            R(8 - w + 1, y, 1, 1, "#fff3c0")
-    R(1, 11, 14, 1, "#a87a20"); R(1, 12, 14, 2, "#8a5130"); R(1, 13, 14, 1, "#5a3320")
-    return sp.outline()
-
-
-# ---------- item icons (16x16) ----------
-def ic_ticket():
-    sp = Sprite(); R = sp.R
-    R(1, 4, 14, 8, "#e8b84a"); R(1, 4, 14, 1, "#fff3c0"); R(1, 11, 14, 1, "#a87a20")
-    for p in ((1, 7), (1, 8), (14, 7), (14, 8)):
-        sp.clear(*p)
-    for y in range(5, 11, 2):
-        R(10, y, 1, 1, "#a87a20")
-    R(3, 6, 5, 1, "#8a5130"); R(3, 8, 4, 1, "#8a5130"); R(12, 7, 1, 2, "#c8281e")
-    return sp.outline()
-
-
-def ic_console():
-    sp = Sprite(); R = sp.R
-    R(1, 2, 14, 10, "#5a5a64"); R(2, 3, 12, 8, "#1d1d26")
-    R(6, 4, 1, 7, "#5fd39a"); R(7, 5, 1, 5, "#5fd39a"); R(8, 6, 1, 3, "#5fd39a"); R(9, 7, 1, 1, "#5fd39a")
-    R(6, 12, 4, 1, "#5a5a64"); R(4, 13, 8, 1, "#8a8a94")
-    return sp.outline()
-
-
-def ic_moon():
-    sp = Sprite(); R = sp.R
-    for j in range(16):
-        for i in range(16):
-            if math.hypot(i - 7, j - 8) <= 5.6 and math.hypot(i - 9.6, j - 6.2) > 4.6:
-                R(i, j, 1, 1, "#ffd45c")
-    R(13, 2, 1, 3, "#fff3c0"); R(12, 3, 3, 1, "#fff3c0")
-    R(12, 11, 1, 1, "#fff3c0")
-    return sp.outline()
-
-
-def ic_clipboard():
-    sp = Sprite(); R = sp.R
-    R(3, 2, 10, 13, "#8a5130"); R(4, 4, 8, 10, "#f3e6d3"); R(6, 1, 4, 2, "#c8c8d0")
-    for y in (6, 9, 12):
-        R(5, y, 1, 1, "#3fa874"); R(7, y, 4, 1, "#8a8a94")
-    return sp.outline()
-
-
-def ic_broom():
-    sp = Sprite(); R = sp.R
-    for i in range(8):
-        R(13 - i, 1 + i, 1, 1, "#8a5130")
-        if i < 7:
-            R(14 - i, 1 + i, 1, 1, "#5a3320")
-    R(3, 9, 5, 1, "#c8281e")
-    R(2, 10, 6, 1, "#e8b84a"); R(1, 11, 7, 1, "#e8b84a"); R(1, 12, 6, 1, "#e8b84a"); R(0, 13, 6, 1, "#e8b84a")
-    for x in (3, 5):
-        R(x, 11, 1, 2, "#a87a20")
-    R(10, 13, 1, 1, "#fff3c0"); R(12, 11, 1, 1, "#fff3c0"); R(13, 14, 1, 1, "#fff3c0")
-    return sp.outline()
-
-
-def ic_book():
-    sp = Sprite(); R = sp.R
-    R(1, 4, 6, 9, "#f3e6d3"); R(9, 4, 6, 9, "#f3e6d3"); R(7, 3, 2, 11, "#c8281e"); R(1, 13, 14, 1, "#9a1c14")
-    for y in (6, 8, 10):
-        R(2, y, 4, 1, "#8a8a94"); R(10, y, 4, 1, "#8a8a94")
-    return sp.outline()
-
-
-def ic_shield():
-    sp = Sprite(); R = sp.R
-    rows = {1: (2, 13), 2: (2, 13), 3: (2, 13), 4: (2, 13), 5: (2, 13), 6: (2, 13), 7: (2, 13), 8: (3, 12), 9: (3, 12), 10: (4, 11), 11: (5, 10), 12: (6, 9), 13: (7, 8)}
-    for y, (a, b) in rows.items():
-        R(a, y, b - a + 1, 1, "#e8b84a")
-    for y, (a, b) in rows.items():
-        if 2 <= y <= 12 and b - a >= 3:
-            R(a + 1, y, b - a - 1, 1, "#c8281e")
-    R(5, 7, 1, 1, "#fff3c0"); R(6, 8, 1, 1, "#fff3c0"); R(7, 9, 1, 1, "#fff3c0"); R(8, 8, 1, 1, "#fff3c0"); R(9, 7, 1, 1, "#fff3c0"); R(10, 6, 1, 1, "#fff3c0")
-    return sp.outline()
-
-
-def ic_cap():
-    sp = Sprite(); R = sp.R
-    for i, (a, b) in enumerate([(7, 8), (5, 10), (3, 12), (1, 14), (3, 12), (5, 10), (7, 8)]):
-        R(a, 3 + i, b - a + 1, 1, "#2a2a36")
-    R(7, 3, 2, 1, "#5a5a64"); R(4, 7, 8, 1, "#5a5a64")
-    R(4, 8, 8, 4, "#24242e"); R(4, 8, 8, 1, "#3a3a46")
-    R(8, 5, 5, 1, OURO); R(12, 5, 1, 6, OURO); R(11, 11, 3, 2, "#e8b84a")
-    return sp.outline()
-
-
-def ic_case():
-    sp = Sprite(); R = sp.R
-    R(6, 2, 4, 1, "#5a3320"); R(5, 3, 1, 2, "#5a3320"); R(10, 3, 1, 2, "#5a3320")
-    R(1, 5, 14, 9, "#8a5130"); R(1, 5, 14, 1, "#a86a40"); R(1, 9, 14, 1, "#5a3320")
-    R(7, 8, 2, 3, OURO)
-    return sp.outline()
-
-
-def ic_mask():
-    sp = Sprite(); R = sp.R
-    R(3, 3, 10, 9, "#a77bf0"); R(4, 12, 8, 1, "#a77bf0"); R(5, 13, 6, 1, "#a77bf0")
-    R(5, 6, 2, 2, TINTA); R(9, 6, 2, 2, TINTA); R(6, 10, 4, 1, "#5a3a8a"); R(4, 3, 8, 1, "#c8a8ff")
-    return sp.outline()
-
-
-NEON_FILTER = """
-<filter id="neon" x="-15%" y="-60%" width="130%" height="220%">
-  <feGaussianBlur in="SourceAlpha" stdDeviation="{a}" result="b1"/>
-  <feGaussianBlur in="SourceAlpha" stdDeviation="{b}" result="b2"/>
-  <feGaussianBlur in="SourceAlpha" stdDeviation="{c}" result="b3"/>
-  <feMerge result="bm"><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="b3"/></feMerge>
-  <feFlood flood-color="#ff2d8a"/><feComposite in2="bm" operator="in" result="glow"/>
-  <feMerge><feMergeNode in="glow"/><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>
-</filter>"""
-
-STYLE = """
-<style>
-  .flicker { animation: flicker 7s infinite steps(1); }
-  @keyframes flicker { 0%,61%,63%,66%,100% { opacity: 1 } 62%,65% { opacity: .55 } 64% { opacity: .9 } }
-  .sway { transform-box: view-box; animation: sway 5s ease-in-out infinite alternate; }
-  .sway.b { animation-delay: -2.5s; }
-  @keyframes sway { from { transform: rotate(-2.5deg) } to { transform: rotate(2.5deg) } }
-  .pulse { animation: pulse 3.2s ease-in-out infinite alternate; }
-  @keyframes pulse { from { opacity: .45 } to { opacity: .8 } }
-  .tw { animation: tw 2.4s steps(2) infinite; }
-  @keyframes tw { 0% { opacity: 0 } 50% { opacity: 1 } }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
-</style>"""
-
-
-def svg(w, h, body, title, defs=""):
-    title = escape(title, {'"': "&quot;"})
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="{title}">'
-            f"<title>{title}</title><defs>{defs}</defs>{body}</svg>\n")
-
-
-def frieze(x0, x1, y, h=30):
-    """Gold key-pattern band."""
-    out = [f'<rect x="{x0}" y="{y}" width="{x1 - x0}" height="{h}" fill="{TINTA}"/>',
-           f'<rect x="{x0}" y="{y + 3}" width="{x1 - x0}" height="3" fill="{OURO}"/>',
-           f'<rect x="{x0}" y="{y + h - 6}" width="{x1 - x0}" height="3" fill="{OURO}"/>']
-    step = 24
-    for x in range(x0 + 6, x1 - 18, step):
-        yy = y + 9
-        out.append(f'<rect x="{x}" y="{yy}" width="12" height="12" fill="none" stroke="{OURO}" stroke-width="3"/>')
-        out.append(f'<rect x="{x + 4.5}" y="{yy + 4.5}" width="3" height="3" fill="{LUZ}"/>')
-        out.append(f'<rect x="{x + 14}" y="{yy + 4.5}" width="6" height="3" fill="{OURO}"/>')
-    return "".join(out)
-
-
-def lattice(x, y, w, h, cell=24):
-    out = [f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{LUZ}" opacity=".16"/>',
-           f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#warm)" class="pulse"/>']
-    for gx in range(x + cell, x + w, cell):
-        out.append(f'<rect x="{gx - 1.5}" y="{y}" width="3" height="{h}" fill="#8a5a1c"/>')
-    for gy in range(y + cell, y + h, cell):
-        out.append(f'<rect x="{x}" y="{gy - 1.5}" width="{w}" height="3" fill="#8a5a1c"/>')
-    for gx in range(x + cell // 2, x + w, cell * 2):
-        for gy in range(y + cell // 2, y + h, cell * 2):
-            out.append(f'<rect x="{gx - 4}" y="{gy - 4}" width="8" height="8" fill="none" stroke="{OURO}" stroke-width="2"/>')
-    out.append(f'<rect x="{x - 3}" y="{y - 3}" width="{w + 6}" height="{h + 6}" fill="none" stroke="{OURO}" stroke-width="6"/>')
-    return "".join(out)
-
-
-def hanging_lantern(cx, top, s, cls):
-    sp = lantern().svg(s, cx - 8 * s, top + 40)
-    glow = f'<ellipse cx="{cx}" cy="{top + 40 + 7 * s}" rx="{9 * s}" ry="{9 * s}" fill="url(#lglow)" class="pulse"/>'
-    cord = f'<rect x="{cx - 1.5}" y="{top}" width="3" height="40" fill="#5a3320"/>'
-    return f'{glow}<g class="sway {cls}" style="transform-origin:{cx}px {top}px" shape-rendering="crispEdges">{cord}{sp}</g>'
-
-
-def banner():
-    W, H = 1200, 400
-    d = [f'<rect width="{W}" height="{H}" fill="url(#wall)"/>',
-         f'<ellipse cx="600" cy="190" rx="520" ry="210" fill="url(#warm)" opacity=".55"/>',
-         '<g shape-rendering="crispEdges">',
-         frieze(0, W, 0, 30),
-         lattice(36, 78, 120, 240),
-         lattice(W - 156, 78, 120, 240),
-         # bar counter
-         f'<rect x="0" y="344" width="{W}" height="56" fill="#2a110b"/>',
-         f'<rect x="0" y="338" width="{W}" height="8" fill="#5a3320"/>',
-         f'<rect x="0" y="338" width="{W}" height="3" fill="{OURO}"/>',
-         ''.join(f'<rect x="{x}" y="352" width="3" height="48" fill="#8a5a1c"/>' for x in range(30, W, 60)),
-         bell().svg(3, 960, 290),
-         '</g>']
-    # neon sign
-    name_d, name_w = text(pix, "daniel rodrigues", 66, 600, 190, "middle", 2)
-    fx0, fx1 = 600 - name_w / 2 - 30, 600 + name_w / 2 + 30
-    lx = round((156 + fx0) / 2)
-    d += [hanging_lantern(lx, 30, 5, "a"), hanging_lantern(W - lx, 30, 5, "b")]
-    d.append(f'<g class="flicker" filter="url(#neon)">'
-             f'<rect x="{fx0:.0f}" y="108" width="{fx1 - fx0:.0f}" height="112" rx="14" fill="none" stroke="{NEON_TXT}" stroke-width="4"/>'
-             f'<path d="{name_d}" fill="{NEON_TXT}"/></g>')
-    d.append(tpath(silk, "FULL-STACK ENGINEER  /  MULTI-AGENT ORCHESTRATION", 20, 600, 274, OURO, "middle", 1))
-    d.append(tpath(silk, "PORTO ALEGRE, BRAZIL", 14, 600, 304, "#cbb9a6", "middle", 2))
-    # dust in the light
-    for i, (x, y) in enumerate([(330, 80), (880, 70), (420, 300), (790, 290), (980, 150), (220, 300), (520, 60), (690, 320)]):
-        d.append(f'<rect x="{x}" y="{y}" width="3" height="3" fill="{LUZ}" class="tw" style="animation-delay:{-i * 0.37:.2f}s"/>')
-    defs = (STYLE + NEON_FILTER.format(a=2, b=6, c=14) +
-            '<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1912"/><stop offset=".6" stop-color="#3a130f"/><stop offset="1" stop-color="#1d0906"/></linearGradient>'
-            '<radialGradient id="warm"><stop offset="0" stop-color="#ffd45c" stop-opacity=".35"/><stop offset="1" stop-color="#ffd45c" stop-opacity="0"/></radialGradient>'
-            '<radialGradient id="lglow"><stop offset="0" stop-color="#ffb060" stop-opacity=".55"/><stop offset="1" stop-color="#ff7a3a" stop-opacity="0"/></radialGradient>')
-    return svg(W, H, "".join(d), "Daniel Rodrigues: full-stack engineer, multi-agent orchestration, Porto Alegre, Brazil", defs)
-
-
-def sign(label, icon_sprite, fname):
-    """Section header: a small neon sign on a lacquer plaque."""
-    size = 34
-    _, tw = text(pix, label, size, 0, 0, "start", 1)
-    W = int(tw + 32 + 48 + 34)
-    H = 64
-    body = [f'<rect x="2" y="2" width="{W - 4}" height="{H - 4}" rx="6" fill="{TINTA}" stroke="{OURO}" stroke-width="3"/>',
-            f'<g shape-rendering="crispEdges">{icon_sprite.svg(3, 16, 8)}</g>',
-            f'<g class="flicker" filter="url(#neon)">{tpath(pix, label, size, 76, 44, NEON_TXT, "start", 1)}</g>']
-    write(fname, svg(W, H, "".join(body), label, STYLE + NEON_FILTER.format(a=1.2, b=3.5, c=8)))
-
-
-def featured():
-    W, H = 1200, 260
-    m = mascot()
-    body = [f'<rect width="{W}" height="{H}" fill="url(#wall)"/>',
-            f'<rect x="3" y="3" width="{W - 6}" height="{H - 6}" fill="none" stroke="{OURO}" stroke-width="6"/>',
-            f'<ellipse cx="170" cy="130" rx="150" ry="120" fill="url(#warm)" class="pulse"/>',
-            f'<g shape-rendering="crispEdges">{m.svg(11, 170 - 88, 130 - 88)}</g>',
-            f'<g class="flicker" filter="url(#neon)">{tpath(pix, "maître", 96, 330, 128, NEON_TXT, "start", 2)}</g>',
-            tpath(pix, "Your agents' lounge.", 34, 334, 182, LUZ),
-            tpath(silk, "TERMINAL ORCHESTRATOR FOR CLAUDE CODE AGENTS  /  EARLY", 15, 334, 220, OURO, "start", 1)]
-    # small lanterns at the right
-    for cx, cls in ((1060, "a"), (1130, "b")):
-        body.append(f'<g class="sway {cls}" style="transform-origin:{cx}px 6px" shape-rendering="crispEdges">'
-                    f'<rect x="{cx - 1}" y="6" width="2" height="24" fill="#5a3320"/>{lantern().svg(4, cx - 32, 30)}</g>')
-    defs = (STYLE + NEON_FILTER.format(a=2, b=6, c=14) +
-            '<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a0e0a"/><stop offset="1" stop-color="#140b08"/></linearGradient>'
-            '<radialGradient id="warm"><stop offset="0" stop-color="#ffd45c" stop-opacity=".35"/><stop offset="1" stop-color="#ffd45c" stop-opacity="0"/></radialGradient>')
-    write("maitre.svg", svg(W, H, "".join(body), "maître: your agents' lounge", defs))
-
-
-def footer():
-    W, H = 1200, 70
-    body = [f'<g shape-rendering="crispEdges">{frieze(0, W, 0, 30)}</g>',
-            tpath(silk, "SEATING AGENTS SINCE 2026", 14, 600, 58, "#a8957f", "middle", 3)]
-    write("footer.svg", svg(W, H, "".join(body), "Seating agents since 2026"))
-
-
-def write(fname, content):
-    with open(os.path.join(OUT, fname), "w", encoding="utf-8") as f:
-        f.write(content)
-
-
-def icon(sp, fname, title, s=3):
-    write(fname,
-        svg(16 * s, 16 * s, f'<g shape-rendering="crispEdges">{sp.svg(s)}</g>', title))
-
-
-os.makedirs(OUT, exist_ok=True)
-write("banner.svg", banner())
-featured()
-footer()
-sign("about", mascot(), "h-about.svg")
-sign("now building", bell(), "h-building.svg")
-sign("selected work", lantern(), "h-work.svg")
-sign("experience", ic_case(), "h-experience.svg")
-sign("education", ic_cap(), "h-education.svg")
-sign("stack", ic_clipboard(), "h-stack.svg")
-for fn, sp, t in [("i-ticket.svg", ic_ticket(), "ticket"), ("i-console.svg", ic_console(), "console"),
-                  ("i-moon.svg", ic_moon(), "moon"), ("i-spec.svg", ic_clipboard(), "clipboard"),
-                  ("i-broom.svg", ic_broom(), "broom"), ("i-book.svg", ic_book(), "book"),
-                  ("i-shield.svg", ic_shield(), "shield"), ("i-mask.svg", ic_mask(), "mask")]:
-    icon(sp, fn, t)
-print("ok")
+from html import escape
+from pathlib import Path
+
+import uharfbuzz as hb
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets"
+FONT_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/opentype/inter")
+ICONS = json.loads((ROOT / "tools" / "icons.json").read_text())
+
+THEMES = {
+    "light": dict(surface="#f6f8fa", border="#d1d9e0", text="#1f2328", muted="#59636e", accent="#0a7d5a", bg="#ffffff"),
+    "dark": dict(surface="#151b23", border="#3d444d", text="#f0f6fc", muted="#9198a1", accent="#3fd49a", bg="#0d1117"),
+}
+
+
+def load_font(name):
+    face = hb.Face(hb.Blob.from_file_path(str(FONT_DIR / name)))
+    return hb.Font(face), face.upem
+
+
+FONTS = {
+    "bold": load_font("InterDisplay-Bold.otf"),
+    "semibold": load_font("Inter-SemiBold.otf"),
+    "medium": load_font("Inter-Medium.otf"),
+    "regular": load_font("Inter-Regular.otf"),
+}
+
+
+def number(value):
+    return f"{value:.1f}".rstrip("0").rstrip(".")
+
+
+def text(x, y, content, size, fill, weight="regular"):
+    font, upem = FONTS[weight]
+    scale = size / upem
+    buffer = hb.Buffer()
+    buffer.add_str(content)
+    buffer.guess_segment_properties()
+    hb.shape(font, buffer)
+    commands = []
+    cursor = x
+
+    funcs = hb.DrawFuncs()
+    origin = [0, 0]
+
+    def point(px, py):
+        return f"{number(origin[0] + px * scale)} {number(origin[1] - py * scale)}"
+
+    funcs.set_move_to_func(lambda a, b, _: commands.append("M" + point(a, b)))
+    funcs.set_line_to_func(lambda a, b, _: commands.append("L" + point(a, b)))
+    funcs.set_cubic_to_func(
+        lambda a, b, c, d, e, f, _: commands.append(f"C{point(a, b)} {point(c, d)} {point(e, f)}")
+    )
+    funcs.set_quadratic_to_func(lambda a, b, c, d, _: commands.append(f"Q{point(a, b)} {point(c, d)}"))
+    funcs.set_close_path_func(lambda _: commands.append("Z"))
+
+    for info, position in zip(buffer.glyph_infos, buffer.glyph_positions):
+        origin[:] = [cursor + position.x_offset * scale, y - position.y_offset * scale]
+        font.draw_glyph(info.codepoint, funcs)
+        cursor += position.x_advance * scale
+    return f'<path fill="{fill}" d="{"".join(commands)}"/>'
+
+
+def svg(width, height, title, body, style=""):
+    css = f"<style>{style}</style>" if style else ""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
+        f'role="img" aria-label="{escape(title)}">{css}{"".join(body)}</svg>\n'
+    )
+
+
+def node(x, y, radius, theme, filled=False):
+    fill, stroke = (theme["accent"],) * 2 if filled else (theme["bg"], theme["muted"])
+    return f'<circle cx="{x}" cy="{y}" r="{radius}" fill="{fill}" stroke="{stroke}" stroke-width="3"/>'
+
+
+def line(x1, y1, x2, y2, color, width=2):
+    return f'<path d="M{x1} {y1}L{x2} {y2}" stroke="{color}" stroke-width="{width}" fill="none"/>'
+
+
+STEPS = ["Ticket", "Plan", "Build", "Test", "Review", "Draft PR", "Approval"]
+APPROVAL = 6
+
+
+def flow(theme, start, gap, y, radius, label_size, labelled):
+    end = start + gap * (len(STEPS) - 1)
+    build, review = start + gap * 2, start + gap * 4
+    lift = radius * 4.4
+    body = [
+        line(start, y, end, y, theme["border"], 3),
+        f'<path d="M{review} {y - radius}C{review} {y - lift} {build} {y - lift} {build} {y - radius}" '
+        f'stroke="{theme["border"]}" stroke-width="3" stroke-dasharray="5 7" fill="none"/>',
+        f'<circle class="run" cx="{start}" cy="{y}" r="{number(radius * 0.55)}" fill="{theme["accent"]}"/>',
+    ]
+    for index, label in enumerate(STEPS):
+        approved = index == APPROVAL
+        body.append(node(start + gap * index, y, radius, theme, approved))
+        if index in labelled:
+            body.append(
+                text(
+                    start + gap * index - radius, y + radius + label_size * 1.6, label, label_size,
+                    theme["text"] if approved else theme["muted"], "semibold" if approved else "regular",
+                )
+            )
+    style = (
+        ".run{opacity:0}@media (prefers-reduced-motion:no-preference){.run{animation:run 9s linear infinite}}"
+        f"@keyframes run{{0%{{transform:translateX(0);opacity:1}}75%,92%{{transform:translateX({gap * APPROVAL}px);opacity:1}}"
+        f"100%{{transform:translateX({gap * APPROVAL}px);opacity:0}}}}"
+    )
+    return body, style
+
+
+HERO_TITLE = (
+    "Daniel Rodrigues, full-stack software engineer. Multi-agent orchestration and AI harness at Aegro. "
+    "Porto Alegre, Brazil. Workflow: ticket, plan, build, test, review, draft PR, human approval."
+)
+
+
+def hero(theme):
+    body = [
+        text(0, 82, "Daniel Rodrigues", 88, theme["text"], "bold"),
+        text(2, 146, "Full-stack software engineer", 38, theme["text"], "medium"),
+        text(2, 194, "Multi-agent orchestration and AI harness at Aegro. Porto Alegre, Brazil.", 29, theme["muted"]),
+    ]
+    motif, style = flow(theme, 13, 172, 306, 11, 26, range(7))
+    return svg(1200, 366, HERO_TITLE, body + motif, style)
+
+
+def hero_mobile(theme):
+    body = [
+        text(0, 64, "Daniel Rodrigues", 70, theme["text"], "bold"),
+        text(1, 116, "Full-stack software engineer", 34, theme["text"], "medium"),
+        text(1, 166, "Multi-agent orchestration and AI harness", 27, theme["muted"]),
+        text(1, 204, "at Aegro. Porto Alegre, Brazil.", 27, theme["muted"]),
+    ]
+    motif, style = flow(theme, 13, 78, 300, 11, 24, (0, 2, 4, 6))
+    return svg(600, 356, HERO_TITLE, body + motif, style)
+
+
+def glyph_lounge(t):
+    cells = [(x, y) for y in (0, 26, 52) for x in (0, 26, 52)]
+    return "".join(
+        f'<rect x="{x}" y="{y}" width="18" height="18" rx="3" fill="{t["accent"] if (x, y) == (26, 26) else "none"}" '
+        f'stroke="{t["accent"] if (x, y) == (26, 26) else t["muted"]}" stroke-width="3"/>'
+        for x, y in cells
+    )
+
+
+def glyph_crew(t):
+    paths = "".join(f'<path d="M9 35C35 35 32 {y} 58 {y}" stroke="{t["muted"]}" stroke-width="3" fill="none"/>' for y in (9, 35, 61))
+    dots = "".join(node(61, y, 7, t | {"bg": t["surface"]}) for y in (9, 35, 61))
+    return paths + node(9, 35, 8, t, True) + dots
+
+
+def glyph_checklist(t):
+    rows = ""
+    for index, y in enumerate((9, 35, 61)):
+        color = t["accent"] if index == 0 else t["muted"]
+        rows += f'<path d="M2 {y}l6 6 11-12" stroke="{color}" stroke-width="3.5" fill="none"/>' + line(30, y, 70, y, color, 3)
+    return rows
+
+
+def glyph_voices(t):
+    heights = (22, 44, 66, 34, 54, 18)
+    return "".join(
+        line(4 + i * 12.5, 35 - h / 2, 4 + i * 12.5, 35 + h / 2, t["accent"] if i == 2 else t["muted"], 4)
+        for i, h in enumerate(heights)
+    )
+
+
+CARDS = {
+    "maitre": ("maître", ["A terminal orchestrator for Claude", "Code, with a lounge to watch agents."], "TypeScript, early stage", glyph_lounge),
+    "maitre-cli": ("maitre-cli", ["Run Claude Code agents as a crew,", "with failover between accounts."], "TypeScript", glyph_crew),
+    "harness-me-up": ("harness-me-up", ["Audits a repository and gets it ready", "for coding agents."], "Agent skill", glyph_checklist),
+    "elysium": ("elysium", ["The 24 voices of Disco Elysium,", "answering inside Claude Code."], "Claude Code plugin", glyph_voices),
+}
+
+
+def card(theme, name, lines, kind, glyph):
+    body = [
+        f'<rect x="1" y="1" width="598" height="248" rx="14" fill="{theme["surface"]}" stroke="{theme["border"]}" stroke-width="2"/>',
+        text(34, 76, name, 42, theme["text"], "semibold"),
+        *(text(34, 126 + i * 36, row, 27, theme["muted"]) for i, row in enumerate(lines)),
+        f'<circle cx="41" cy="212" r="7" fill="{theme["accent"]}"/>',
+        text(60, 220, kind, 24, theme["text"], "medium"),
+        f'<g transform="translate(508 32) scale(0.8)">{glyph(theme)}</g>',
+    ]
+    return svg(600, 250, f"{name}: {' '.join(lines)}", body)
+
+
+STACK = [
+    ("Languages", [("Java", "openjdk"), ("TypeScript", "typescript"), ("JavaScript", "javascript")]),
+    ("Backend", [("Spring Boot", "springboot"), ("OpenAPI", "openapiinitiative")]),
+    ("Frontend and mobile", [("Angular", "angular"), ("React", "react"), ("Flutter", "flutter")]),
+    ("Data", [("PostgreSQL", "postgresql"), ("MongoDB", "mongodb"), ("Supabase", "supabase")]),
+    ("Tooling", [("Docker", "docker"), ("Git", "git"), ("Claude Code", "claudecode"), ("GitHub Actions", "githubactions")]),
+]
+STACK_TITLE = "Tech stack. " + " ".join(f"{group}: {', '.join(n for n, _ in items)}." for group, items in STACK)
+
+
+def logo(x, y, name, slug, theme):
+    return (
+        f'<path transform="translate({x} {y - 24}) scale(1.25)" fill="{theme["text"]}" d="{ICONS[slug]}"/>'
+        + text(x + 42, y, name, 25, theme["text"], "medium")
+    )
+
+
+def stack(theme):
+    body = []
+    for row, (group, items) in enumerate(STACK):
+        top = row * 72
+        if row:
+            body.append(line(0, top, 1200, top, theme["border"]))
+        body.append(text(0, top + 46, group, 26, theme["muted"]))
+        body += [logo(290 + column * 226, top + 46, *item, theme) for column, item in enumerate(items)]
+    return svg(1200, 72 * len(STACK), STACK_TITLE, body)
+
+
+def stack_mobile(theme):
+    body, y = [], 0
+    for row, (group, items) in enumerate(STACK):
+        if row:
+            body.append(line(0, y, 600, y, theme["border"]))
+        body.append(text(0, y + 42, group, 25, theme["muted"]))
+        for index, item in enumerate(items):
+            body.append(logo((index % 2) * 300, y + 94 + (index // 2) * 52, *item, theme))
+        y += 126 + ((len(items) - 1) // 2) * 52
+    return svg(600, y, STACK_TITLE, body)
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    for name, theme in THEMES.items():
+        files = {
+            "hero": hero(theme),
+            "hero-mobile": hero_mobile(theme),
+            "stack": stack(theme),
+            "stack-mobile": stack_mobile(theme),
+            **{f"card-{slug}": card(theme, *data) for slug, data in CARDS.items()},
+        }
+        for file, content in files.items():
+            (OUT / f"{file}-{name}.svg").write_text(content)
+
+
+if __name__ == "__main__":
+    main()
